@@ -309,6 +309,21 @@ func summarizePRs(prs []*github.PullRequest, withBody bool) []prSummary {
 	return out
 }
 
+// mergePullRequestSummary is the compact merge result returned by
+// merge_pull_request (github.PullRequestMergeResult: sha, merged, message).
+type mergePullRequestSummary struct {
+	SHA     *string `json:"sha,omitempty"`
+	Merged  *bool   `json:"merged,omitempty"`
+	Message *string `json:"message,omitempty"`
+}
+
+func summarizeMergeResult(r *github.PullRequestMergeResult) *mergePullRequestSummary {
+	if r == nil {
+		return nil
+	}
+	return &mergePullRequestSummary{SHA: r.SHA, Merged: r.Merged, Message: r.Message}
+}
+
 // Commit projections.
 
 type commitAuthorSummary struct {
@@ -458,7 +473,7 @@ func summarizeWorkflow(w *github.Workflow) *workflowSummary {
 	}
 }
 
-func summarizeWorkflows(ws []*github.Workflow) []workflowSummary {
+func summarizeWorkflowList(ws []*github.Workflow) []workflowSummary {
 	if ws == nil {
 		return nil
 	}
@@ -470,6 +485,23 @@ func summarizeWorkflows(ws []*github.Workflow) []workflowSummary {
 		out = append(out, *summarizeWorkflow(w))
 	}
 	return out
+}
+
+// summarizeWorkflows projects the list wrapper returned by list_workflows
+// (total_count + workflows), matching the raw JSON shape.
+func summarizeWorkflows(w *github.Workflows) *workflowsSummary {
+	if w == nil {
+		return nil
+	}
+	return &workflowsSummary{
+		TotalCount: w.TotalCount,
+		Workflows:  summarizeWorkflowList(w.Workflows),
+	}
+}
+
+type workflowsSummary struct {
+	TotalCount *int              `json:"total_count,omitempty"`
+	Workflows  []workflowSummary `json:"workflows,omitempty"`
 }
 
 // Workflow run projections.

@@ -174,7 +174,7 @@ func RegisterPullRequests(r Registrar, client *github.Client) {
 		if err != nil {
 			return errResult("merge pull request", err)
 		}
-		return jsonResult(detailPick(req, result, summarizePR(result, false)))
+		return jsonResult(detailPick(req, result, summarizeMergeResult(result)))
 	})
 
 	getPRFiles := mcp.NewTool("get_pull_request_files",
