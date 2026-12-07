@@ -151,16 +151,14 @@ func buildInstructions(cfg *config.Config) string {
 	return strings.Join([]string{
 		"go-github-mcp exposes GitHub REST operations as MCP tools.",
 		"",
-		"Getting started:",
 		"- Call get_me first to verify authentication and see which account this server acts as.",
-		"- Repository tools take owner and repo as separate required parameters: owner is the user or organization login, repo is the repository name.",
-		"- List tools paginate with page (starts at 1) and per_page (default 30, max 100); omit both for the first page.",
-		"- List results may append a second text block with pagination metadata (has_next/next_page); check it before fetching the next page.",
-		"- Tool results carry JSON as text content; parse that text, not the wrapper.",
-		"- On failure a tool returns isError=true with a message describing the GitHub API error; read that message before retrying.",
+		"- Repository tools take owner (user or org login) and repo (repository name) as separate required parameters.",
+		"- List tools paginate with page (from 1) and per_page (default 30, max 100). Results may append a second text block with pagination metadata (has_next/next_page).",
+		"- Tool results carry JSON as text content; parse that text, not the wrapper. On failure a tool returns isError=true with the GitHub API error; read it before retrying.",
+		"- Tools that accept detail default to a compact summary; set detail=full for every field.",
 		"",
 		"Mode: " + mode,
-		"Which toolsets are enabled depends on this deployment's configuration; treat the tool list as the source of truth for what exists and which parameters are required.",
+		"Which toolsets are enabled depends on this deployment's configuration; treat the tool list as the source of truth.",
 	}, "\n")
 }
 

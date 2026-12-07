@@ -20,6 +20,7 @@ func RegisterIssues(r Registrar, client *github.Client) {
 		mcp.WithString("assignee", mcp.Description("Filter by assignee, '*' for any, 'none' for unassigned")),
 		mcp.WithString("since", mcp.Description("Only issues updated at or after this ISO 8601 timestamp")),
 		withPagination(),
+		withDetail(),
 	)
 	r.Add("issues", false, listIssues, func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		owner, repo, err := ownerRepo(req)
@@ -47,13 +48,14 @@ func RegisterIssues(r Registrar, client *github.Client) {
 		if err != nil {
 			return errResult("list issues", err)
 		}
-		return jsonResultWithPage(resp, issues)
+		return jsonResultWithPage(resp, detailPick(req, issues, summarizeIssues(issues, false)))
 	})
 
 	getIssue := mcp.NewTool("get_issue",
 		mcp.WithDescription("Get a single issue with its metadata."),
 		withRepoArgs(),
 		mcp.WithNumber("issue_number", mcp.Required(), mcp.Description("Issue number")),
+		withDetail(),
 	)
 	r.Add("issues", false, getIssue, func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		owner, repo, err := ownerRepo(req)
@@ -68,7 +70,7 @@ func RegisterIssues(r Registrar, client *github.Client) {
 		if err != nil {
 			return errResult("get issue", err)
 		}
-		return jsonResult(issue)
+		return jsonResult(detailPick(req, issue, summarizeIssue(issue, true)))
 	})
 
 	createIssue := mcp.NewTool("create_issue",
@@ -85,6 +87,7 @@ func RegisterIssues(r Registrar, client *github.Client) {
 			mcp.Description("Usernames to assign"),
 			mcp.Items(map[string]any{"type": "string"}),
 		),
+		withDetail(),
 	)
 	r.Add("issues", true, createIssue, func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		owner, repo, err := ownerRepo(req)
@@ -112,7 +115,7 @@ func RegisterIssues(r Registrar, client *github.Client) {
 		if err != nil {
 			return errResult("create issue", err)
 		}
-		return jsonResult(issue)
+		return jsonResult(detailPick(req, issue, summarizeIssue(issue, true)))
 	})
 
 	updateIssue := mcp.NewTool("update_issue",
@@ -132,6 +135,7 @@ func RegisterIssues(r Registrar, client *github.Client) {
 			mcp.Items(map[string]any{"type": "string"}),
 		),
 		mcp.WithNumber("milestone", mcp.Description("Milestone number to set; clearing an existing milestone is not supported by this tool")),
+		withDetail(),
 	)
 	r.Add("issues", true, updateIssue, func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		owner, repo, err := ownerRepo(req)
@@ -187,7 +191,7 @@ func RegisterIssues(r Registrar, client *github.Client) {
 		if err != nil {
 			return errResult("update issue", err)
 		}
-		return jsonResult(issue)
+		return jsonResult(detailPick(req, issue, summarizeIssue(issue, true)))
 	})
 
 	addIssueComment := mcp.NewTool("add_issue_comment",
@@ -247,6 +251,7 @@ func RegisterIssues(r Registrar, client *github.Client) {
 		mcp.WithString("sort", mcp.Description("Sort field passed through to GitHub, e.g. created, updated, comments")),
 		mcp.WithString("order", mcp.Description("Sort order: asc or desc")),
 		withPagination(),
+		withDetail(),
 	)
 	r.Add("issues", false, searchIssues, func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		q, err := req.RequireString("query")
@@ -262,7 +267,7 @@ func RegisterIssues(r Registrar, client *github.Client) {
 		if err != nil {
 			return errResult("search issues", err)
 		}
-		return jsonResultWithPage(resp, result)
+		return jsonResultWithPage(resp, detailPick(req, result, summarizeIssuesSearch(result)))
 	})
 
 	updateIssueComment := mcp.NewTool("update_issue_comment",

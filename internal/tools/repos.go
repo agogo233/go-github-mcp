@@ -14,6 +14,7 @@ func RegisterRepos(r Registrar, client *github.Client) {
 	getRepository := mcp.NewTool("get_repository",
 		mcp.WithDescription("Get metadata for a single repository."),
 		withRepoArgs(),
+		withDetail(),
 	)
 	r.Add("repos", false, getRepository, func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		owner, repo, err := ownerRepo(req)
@@ -24,13 +25,14 @@ func RegisterRepos(r Registrar, client *github.Client) {
 		if err != nil {
 			return errResult("get repository", err)
 		}
-		return jsonResult(repository)
+		return jsonResult(detailPick(req, repository, summarizeRepo(repository)))
 	})
 
 	searchRepositories := mcp.NewTool("search_repositories",
 		mcp.WithDescription("Search GitHub repositories with the GitHub search syntax."),
 		mcp.WithString("query", mcp.Required(), mcp.Description("Search query, e.g. 'go mcp server stars:>100'")),
 		withPagination(),
+		withDetail(),
 	)
 	r.Add("repos", false, searchRepositories, func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		q, err := req.RequireString("query")
@@ -42,11 +44,11 @@ func RegisterRepos(r Registrar, client *github.Client) {
 		if err != nil {
 			return errResult("search repositories", err)
 		}
-		return jsonResultWithPage(resp, result)
+		return jsonResultWithPage(resp, detailPick(req, result, summarizeReposSearch(result)))
 	})
 
 	getFileContents := mcp.NewTool("get_file_contents",
-		mcp.WithDescription("Get the contents of a file or directory listing inside a repository. "+
+		mcp.WithDescription("Get file or directory contents in a repository. "+
 			"Large files (>1MB) may return empty content; use get_blob with the file SHA instead."),
 		withRepoArgs(),
 		mcp.WithString("path", mcp.Required(), mcp.Description("File or directory path, e.g. 'src/main.go' or 'docs'")),
@@ -218,6 +220,7 @@ func RegisterRepos(r Registrar, client *github.Client) {
 		mcp.WithDescription("List releases of a repository, newest first."),
 		withRepoArgs(),
 		withPagination(),
+		withDetail(),
 	)
 	r.Add("repos", false, listReleases, func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		owner, repo, err := ownerRepo(req)
@@ -228,12 +231,13 @@ func RegisterRepos(r Registrar, client *github.Client) {
 		if err != nil {
 			return errResult("list releases", err)
 		}
-		return jsonResultWithPage(resp, releases)
+		return jsonResultWithPage(resp, detailPick(req, releases, summarizeReleases(releases, false)))
 	})
 
 	getLatestRelease := mcp.NewTool("get_latest_release",
 		mcp.WithDescription("Get the latest published release of a repository (the newest non-prerelease, non-draft release)."),
 		withRepoArgs(),
+		withDetail(),
 	)
 	r.Add("repos", false, getLatestRelease, func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		owner, repo, err := ownerRepo(req)
@@ -244,13 +248,14 @@ func RegisterRepos(r Registrar, client *github.Client) {
 		if err != nil {
 			return errResult("get latest release", err)
 		}
-		return jsonResult(release)
+		return jsonResult(detailPick(req, release, summarizeRelease(release, true)))
 	})
 
 	getReleaseByTag := mcp.NewTool("get_release_by_tag",
 		mcp.WithDescription("Get a release by its tag name."),
 		withRepoArgs(),
-		mcp.WithString("tag", mcp.Required(), mcp.Description("Tag name, e.g. v1.2.0")),
+		mcp.WithString("tag", mcp.Required(), mcp.Description("Tag name")),
+		withDetail(),
 	)
 	r.Add("repos", false, getReleaseByTag, func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		owner, repo, err := ownerRepo(req)
@@ -265,13 +270,14 @@ func RegisterRepos(r Registrar, client *github.Client) {
 		if err != nil {
 			return errResult("get release by tag", err)
 		}
-		return jsonResult(release)
+		return jsonResult(detailPick(req, release, summarizeRelease(release, true)))
 	})
 
 	listTags := mcp.NewTool("list_tags",
 		mcp.WithDescription("List tags of a repository."),
 		withRepoArgs(),
 		withPagination(),
+		withDetail(),
 	)
 	r.Add("repos", false, listTags, func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		owner, repo, err := ownerRepo(req)
@@ -282,14 +288,14 @@ func RegisterRepos(r Registrar, client *github.Client) {
 		if err != nil {
 			return errResult("list tags", err)
 		}
-		return jsonResultWithPage(resp, tags)
+		return jsonResultWithPage(resp, detailPick(req, tags, summarizeTags(tags)))
 	})
 
 	getTag := mcp.NewTool("get_tag",
 		mcp.WithDescription("Get tag details. Annotated tags return the full tag object; "+
 			"lightweight tags are reported with their commit SHA."),
 		withRepoArgs(),
-		mcp.WithString("tag", mcp.Required(), mcp.Description("Tag name, e.g. v1.2.0")),
+		mcp.WithString("tag", mcp.Required(), mcp.Description("Tag name")),
 	)
 	r.Add("repos", false, getTag, func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		owner, repo, err := ownerRepo(req)
@@ -347,13 +353,13 @@ func RegisterRepos(r Registrar, client *github.Client) {
 	})
 
 	createRepository := mcp.NewTool("create_repository",
-		mcp.WithDescription("Create a repository under the authenticated user, or under org when set. "+
-			"Consider auto_init=true so the repository starts with a README."),
+		mcp.WithDescription("Create a repository under the authenticated user, or under org when set."),
 		mcp.WithString("name", mcp.Required(), mcp.Description("Repository name")),
 		mcp.WithString("description", mcp.Description("Repository description")),
 		mcp.WithBoolean("private", mcp.Description("Create as private (default false)")),
 		mcp.WithBoolean("auto_init", mcp.Description("Initialize the repository with an empty README (default false)")),
 		mcp.WithString("org", mcp.Description("Organization login; omit to create under the authenticated user")),
+		withDetail(),
 	)
 	r.Add("repos", true, createRepository, func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		name, err := req.RequireString("name")
@@ -372,7 +378,7 @@ func RegisterRepos(r Registrar, client *github.Client) {
 		if err != nil {
 			return errResult("create repository", err)
 		}
-		return jsonResult(repository)
+		return jsonResult(detailPick(req, repository, summarizeRepo(repository)))
 	})
 
 	deleteRepository := mcp.NewTool("delete_repository",
@@ -406,6 +412,7 @@ func RegisterRepos(r Registrar, client *github.Client) {
 		withRepoArgs(),
 		mcp.WithString("org", mcp.Description("Organization login to fork into; omit to fork to the authenticated user")),
 		mcp.WithString("name", mcp.Description("Optional new name for the forked repository")),
+		withDetail(),
 	)
 	r.Add("repos", true, forkRepository, func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		owner, repo, err := ownerRepo(req)
@@ -432,6 +439,6 @@ func RegisterRepos(r Registrar, client *github.Client) {
 			}
 			return errResult("fork repository", err)
 		}
-		return jsonResult(repository)
+		return jsonResult(detailPick(req, repository, summarizeRepo(repository)))
 	})
 }

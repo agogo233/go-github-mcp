@@ -17,6 +17,7 @@ func RegisterNotifications(r Registrar, client *github.Client) {
 		mcp.WithBoolean("participating", mcp.Description("Only notifications the user is directly participating in")),
 		mcp.WithString("since", mcp.Description("Only notifications updated at or after this RFC3339 timestamp")),
 		withPagination(),
+		withDetail(),
 	)
 	r.Add("notifications", false, listNotifications, func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		opts := &github.NotificationListOptions{
@@ -35,12 +36,13 @@ func RegisterNotifications(r Registrar, client *github.Client) {
 		if err != nil {
 			return errResult("list notifications", err)
 		}
-		return jsonResultWithPage(resp, notifications)
+		return jsonResultWithPage(resp, detailPick(req, notifications, summarizeNotifications(notifications)))
 	})
 
 	getThread := mcp.NewTool("get_notification_thread",
 		mcp.WithDescription("Get a single notification thread by ID."),
 		mcp.WithString("thread_id", mcp.Required(), mcp.Description("Notification thread ID (numeric string; passed as a string to avoid 64-bit ID overflow)")),
+		withDetail(),
 	)
 	r.Add("notifications", false, getThread, func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		threadID, err := req.RequireString("thread_id")
@@ -51,7 +53,7 @@ func RegisterNotifications(r Registrar, client *github.Client) {
 		if err != nil {
 			return errResult("get notification thread", err)
 		}
-		return jsonResult(thread)
+		return jsonResult(detailPick(req, thread, summarizeNotification(thread)))
 	})
 
 	markThreadRead := mcp.NewTool("mark_thread_read",

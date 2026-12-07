@@ -17,6 +17,7 @@ func RegisterPullRequests(r Registrar, client *github.Client) {
 		mcp.WithString("base", mcp.Description("Filter by base branch")),
 		mcp.WithString("head", mcp.Description("Filter by head in 'user:branch' format")),
 		withPagination(),
+		withDetail(),
 	)
 	r.Add("pull_requests", false, listPRs, func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		owner, repo, err := ownerRepo(req)
@@ -37,13 +38,14 @@ func RegisterPullRequests(r Registrar, client *github.Client) {
 		if err != nil {
 			return errResult("list pull requests", err)
 		}
-		return jsonResultWithPage(resp, prs)
+		return jsonResultWithPage(resp, detailPick(req, prs, summarizePRs(prs, false)))
 	})
 
 	getPR := mcp.NewTool("get_pull_request",
 		mcp.WithDescription("Get a single pull request with full metadata."),
 		withRepoArgs(),
 		mcp.WithNumber("pull_number", mcp.Required(), mcp.Description("Pull request number")),
+		withDetail(),
 	)
 	r.Add("pull_requests", false, getPR, func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		owner, repo, err := ownerRepo(req)
@@ -58,7 +60,7 @@ func RegisterPullRequests(r Registrar, client *github.Client) {
 		if err != nil {
 			return errResult("get pull request", err)
 		}
-		return jsonResult(pr)
+		return jsonResult(detailPick(req, pr, summarizePR(pr, true)))
 	})
 
 	createPR := mcp.NewTool("create_pull_request",
@@ -69,6 +71,7 @@ func RegisterPullRequests(r Registrar, client *github.Client) {
 		mcp.WithString("base", mcp.Required(), mcp.Description("Branch to merge into")),
 		mcp.WithString("body", mcp.Description("Pull request description (markdown supported)")),
 		mcp.WithBoolean("draft", mcp.Description("Create as draft pull request")),
+		withDetail(),
 	)
 	r.Add("pull_requests", true, createPR, func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		owner, repo, err := ownerRepo(req)
@@ -102,7 +105,7 @@ func RegisterPullRequests(r Registrar, client *github.Client) {
 		if err != nil {
 			return errResult("create pull request", err)
 		}
-		return jsonResult(pr)
+		return jsonResult(detailPick(req, pr, summarizePR(pr, true)))
 	})
 
 	updatePR := mcp.NewTool("update_pull_request",
@@ -112,6 +115,7 @@ func RegisterPullRequests(r Registrar, client *github.Client) {
 		mcp.WithString("title", mcp.Description("New title")),
 		mcp.WithString("body", mcp.Description("New body; omit or pass null to keep the current body unchanged")),
 		mcp.WithString("state", mcp.Description("New state: open or closed")),
+		withDetail(),
 	)
 	r.Add("pull_requests", true, updatePR, func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		owner, repo, err := ownerRepo(req)
@@ -141,7 +145,7 @@ func RegisterPullRequests(r Registrar, client *github.Client) {
 		if err != nil {
 			return errResult("update pull request", err)
 		}
-		return jsonResult(pr)
+		return jsonResult(detailPick(req, pr, summarizePR(pr, true)))
 	})
 
 	mergePR := mcp.NewTool("merge_pull_request",
@@ -151,6 +155,7 @@ func RegisterPullRequests(r Registrar, client *github.Client) {
 		mcp.WithString("commit_message", mcp.Description("Extra detail appended to the merge commit")),
 		mcp.WithString("commit_title", mcp.Description("Title of the merge commit")),
 		mcp.WithString("merge_method", mcp.Description("merge, squash or rebase (default merge)")),
+		withDetail(),
 	)
 	r.Add("pull_requests", true, mergePR, func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		owner, repo, err := ownerRepo(req)
@@ -169,7 +174,7 @@ func RegisterPullRequests(r Registrar, client *github.Client) {
 		if err != nil {
 			return errResult("merge pull request", err)
 		}
-		return jsonResult(result)
+		return jsonResult(detailPick(req, result, summarizePR(result, false)))
 	})
 
 	getPRFiles := mcp.NewTool("get_pull_request_files",
@@ -303,6 +308,7 @@ func RegisterPullRequests(r Registrar, client *github.Client) {
 		mcp.WithString("sort", mcp.Description("Sort field passed through to GitHub, e.g. created, updated, comments")),
 		mcp.WithString("order", mcp.Description("Sort order: asc or desc")),
 		withPagination(),
+		withDetail(),
 	)
 	r.Add("pull_requests", false, searchPRs, func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		q, err := req.RequireString("query")
@@ -318,6 +324,6 @@ func RegisterPullRequests(r Registrar, client *github.Client) {
 		if err != nil {
 			return errResult("search pull requests", err)
 		}
-		return jsonResultWithPage(resp, result)
+		return jsonResultWithPage(resp, detailPick(req, result, summarizeIssuesSearch(result)))
 	})
 }

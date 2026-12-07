@@ -141,6 +141,7 @@ func RegisterActions(r Registrar, client *github.Client) {
 		mcp.WithDescription("List GitHub Actions workflows of a repository."),
 		withRepoArgs(),
 		withPagination(),
+		withDetail(),
 	)
 	r.Add("actions", false, listWorkflows, func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		owner, repo, err := ownerRepo(req)
@@ -151,13 +152,14 @@ func RegisterActions(r Registrar, client *github.Client) {
 		if err != nil {
 			return errResult("list workflows", err)
 		}
-		return jsonResultWithPage(resp, workflows)
+		return jsonResultWithPage(resp, detailPick(req, workflows, summarizeWorkflows(workflows)))
 	})
 
 	getWorkflow := mcp.NewTool("get_workflow",
 		mcp.WithDescription("Get a single GitHub Actions workflow by ID."),
 		withRepoArgs(),
 		mcp.WithNumber("workflow_id", mcp.Required(), mcp.Description("Workflow ID")),
+		withDetail(),
 	)
 	r.Add("actions", false, getWorkflow, func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		owner, repo, err := ownerRepo(req)
@@ -172,7 +174,7 @@ func RegisterActions(r Registrar, client *github.Client) {
 		if err != nil {
 			return errResult("get workflow", err)
 		}
-		return jsonResult(workflow)
+		return jsonResult(detailPick(req, workflow, summarizeWorkflow(workflow)))
 	})
 
 	listWorkflowRuns := mcp.NewTool("list_workflow_runs",
@@ -184,6 +186,7 @@ func RegisterActions(r Registrar, client *github.Client) {
 		mcp.WithString("event", mcp.Description("Filter by event, e.g. push, pull_request, workflow_dispatch")),
 		mcp.WithString("head_sha", mcp.Description("Filter by head commit SHA (full 40-char SHA recommended; filters are combined with AND)")),
 		withPagination(),
+		withDetail(),
 	)
 	r.Add("actions", false, listWorkflowRuns, func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		owner, repo, err := ownerRepo(req)
@@ -213,13 +216,14 @@ func RegisterActions(r Registrar, client *github.Client) {
 		if err != nil {
 			return errResult("list workflow runs", err)
 		}
-		return jsonResultWithPage(resp, runs)
+		return jsonResultWithPage(resp, detailPick(req, runs, summarizeWorkflowRuns(runs)))
 	})
 
 	getWorkflowRun := mcp.NewTool("get_workflow_run",
 		mcp.WithDescription("Get a single GitHub Actions workflow run."),
 		withRepoArgs(),
 		mcp.WithNumber("run_id", mcp.Required(), mcp.Description("Workflow run ID")),
+		withDetail(),
 	)
 	r.Add("actions", false, getWorkflowRun, func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		owner, repo, err := ownerRepo(req)
@@ -234,18 +238,19 @@ func RegisterActions(r Registrar, client *github.Client) {
 		if err != nil {
 			return errResult("get workflow run", err)
 		}
-		return jsonResult(run)
+		return jsonResult(detailPick(req, run, summarizeWorkflowRun(run)))
 	})
 
 	waitWorkflowRun := mcp.NewTool("wait_workflow_run",
 		mcp.WithDescription(
-			"Block until a GitHub Actions workflow run completes, polling server-side so the caller waits once instead of polling. "+
-				"Returns the run JSON once status=completed; if the timeout elapses first, returns the current status with timed_out_waiting=true (call again to keep waiting). "+
+			"Block until a GitHub Actions workflow run completes, polling server-side so the caller waits once. "+
+				"Returns the run once status=completed; if the timeout elapses first, returns the current status with timed_out_waiting=true (call again to keep waiting). "+
 				"Already-completed runs return immediately."),
 		withRepoArgs(),
 		mcp.WithNumber("run_id", mcp.Required(), mcp.Description("Workflow run ID")),
 		mcp.WithNumber("timeout_seconds", mcp.Description("Max seconds to block; 0 checks once and returns immediately (default 600, max 1800)")),
 		mcp.WithNumber("poll_interval_seconds", mcp.Description("Seconds between GitHub API polls while waiting (default 20, min 1)")),
+		withDetail(),
 	)
 	r.Add("actions", false, waitWorkflowRun, func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		owner, repo, err := ownerRepo(req)
@@ -280,7 +285,7 @@ func RegisterActions(r Registrar, client *github.Client) {
 			} else {
 				consecutiveFailures = 0
 				if run.GetStatus() == "completed" {
-					return jsonResult(run)
+					return jsonResult(detailPick(req, run, summarizeWorkflowRun(run)))
 				}
 			}
 			remaining := time.Until(deadline)
@@ -317,6 +322,7 @@ func RegisterActions(r Registrar, client *github.Client) {
 		withRepoArgs(),
 		mcp.WithNumber("run_id", mcp.Required(), mcp.Description("Workflow run ID")),
 		withPagination(),
+		withDetail(),
 	)
 	r.Add("actions", false, listWorkflowJobs, func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		owner, repo, err := ownerRepo(req)
@@ -333,7 +339,7 @@ func RegisterActions(r Registrar, client *github.Client) {
 		if err != nil {
 			return errResult("list workflow jobs", err)
 		}
-		return jsonResultWithPage(resp, jobs)
+		return jsonResultWithPage(resp, detailPick(req, jobs, summarizeJobs(jobs)))
 	})
 
 	getWorkflowRunLogs := mcp.NewTool("get_workflow_run_logs",
@@ -420,7 +426,7 @@ func RegisterActions(r Registrar, client *github.Client) {
 
 	getJobLogs := mcp.NewTool("get_job_logs",
 		mcp.WithDescription("Get logs for a workflow job. Provide exactly one of job_id, or run_id with failed_only=true "+
-			"to collect the logs of all failed jobs in a run. return_content=true downloads the log text "+
+			"to collect all failed jobs' logs. return_content=true returns the log text "+
 			"(tail_lines keeps only the last lines); otherwise a short-lived URL is returned."),
 		withRepoArgs(),
 		mcp.WithNumber("job_id", mcp.Description("Workflow job ID (use this or run_id, not both)")),
@@ -584,7 +590,7 @@ func RegisterActions(r Registrar, client *github.Client) {
 	})
 
 	dispatchWorkflow := mcp.NewTool("dispatch_workflow",
-		mcp.WithDescription("Manually trigger a GitHub Actions workflow run (workflow_dispatch event). "+
+		mcp.WithDescription("Manually trigger a workflow run (workflow_dispatch event). "+
 			"The workflow must declare the workflow_dispatch trigger; ref is the branch or tag to run against."),
 		withRepoArgs(),
 		mcp.WithString("ref", mcp.Required(), mcp.Description("Git reference to run the workflow against: a branch or tag name")),

@@ -25,6 +25,12 @@ func jsonResult(v any) (*mcp.CallToolResult, error) {
 	return mcp.NewToolResultText(string(data)), nil
 }
 
+// maxListBytes caps the serialized payload of paginated results. A dense page
+// (for example full workflow runs or repository objects) can otherwise flood
+// the agent context in a single tool call; oversized pages are rejected with
+// a remediation hint instead (same policy as get_blob and compare_commits).
+const maxListBytes = 512 << 10
+
 func normalizeNilSlice(v any) any {
 	if v == nil {
 		return []any{}
@@ -87,12 +93,20 @@ func formatFieldErrors(errs []github.Error) string {
 // jsonResult and appends a second content block carrying pagination info
 // parsed from the GitHub response. Keeping the payload in the first block
 // preserves the pre-existing result shape for clients; the extra block tells
-// callers whether more pages exist.
+// callers whether more pages exist. Oversized payloads are rejected with a
+// remediation hint instead of flooding the context.
 func jsonResultWithPage(resp *github.Response, v any) (*mcp.CallToolResult, error) {
-	res, err := jsonResult(v)
+	data, err := json.Marshal(normalizeNilSlice(v))
 	if err != nil {
-		return res, err
+		return mcp.NewToolResultError(fmt.Sprintf("failed to encode result: %v", err)), nil
 	}
+	if len(data) > maxListBytes {
+		return mcp.NewToolResultError(fmt.Sprintf(
+			"list result is %d bytes, above the %d KiB limit; reduce per_page or page through the results; "+
+				"if this tool accepts detail, switch to detail=summary",
+			len(data), maxListBytes>>10)), nil
+	}
+	res := &mcp.CallToolResult{Content: []mcp.Content{mcp.TextContent{Type: "text", Text: string(data)}}}
 	if resp == nil {
 		return res, nil
 	}
@@ -106,6 +120,33 @@ func jsonResultWithPage(resp *github.Response, v any) (*mcp.CallToolResult, erro
 	}
 	res.Content = append(res.Content, mcp.TextContent{Type: "text", Text: string(encoded)})
 	return res, nil
+}
+
+// withDetail declares the optional detail argument used by tools that
+// project their results. summary is the compact default; full returns every
+// field of the API object.
+func withDetail() mcp.ToolOption {
+	return func(t *mcp.Tool) {
+		mcp.WithString("detail",
+			mcp.Description("Result detail: summary (default, compact) or full (every field)"),
+			mcp.Enum("summary", "full"),
+		)(t)
+	}
+}
+
+// detailArg reports whether the caller asked for the full, unprojected
+// result. Unknown or absent values fall back to the compact summary.
+func detailArg(req mcp.CallToolRequest) bool {
+	return req.GetString("detail", "summary") == "full"
+}
+
+// detailPick returns full when detail=full was requested, otherwise the
+// projected summary.
+func detailPick(req mcp.CallToolRequest, full, summary any) any {
+	if detailArg(req) {
+		return full
+	}
+	return summary
 }
 
 // pagination reads the common page/per_page arguments with sane bounds.
@@ -274,15 +315,15 @@ func stringListArg(v any) (out []string, ok bool) {
 // withRepoArgs declares the standard owner/repo argument pair.
 func withRepoArgs() mcp.ToolOption {
 	return func(t *mcp.Tool) {
-		mcp.WithString("owner", mcp.Required(), mcp.Description("Repository owner"))(t)
-		mcp.WithString("repo", mcp.Required(), mcp.Description("Repository name"))(t)
+		mcp.WithString("owner", mcp.Required(), mcp.Description("owner login"))(t)
+		mcp.WithString("repo", mcp.Required(), mcp.Description("repo name"))(t)
 	}
 }
 
 // withPagination declares the standard page/per_page arguments.
 func withPagination() mcp.ToolOption {
 	return func(t *mcp.Tool) {
-		mcp.WithNumber("page", mcp.Description("Page number (starts at 1)"))(t)
-		mcp.WithNumber("per_page", mcp.Description("Results per page (default 30, max 100)"))(t)
+		mcp.WithNumber("page", mcp.Description("page (from 1)"))(t)
+		mcp.WithNumber("per_page", mcp.Description("per page (default 30, max 100)"))(t)
 	}
 }

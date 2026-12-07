@@ -24,6 +24,7 @@ func RegisterGit(r Registrar, client *github.Client) {
 		mcp.WithDescription("List branches of a repository."),
 		withRepoArgs(),
 		withPagination(),
+		withDetail(),
 	)
 	r.Add("git", false, listBranches, func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		owner, repo, err := ownerRepo(req)
@@ -36,7 +37,7 @@ func RegisterGit(r Registrar, client *github.Client) {
 		if err != nil {
 			return errResult("list branches", err)
 		}
-		return jsonResultWithPage(resp, branches)
+		return jsonResultWithPage(resp, detailPick(req, branches, summarizeBranches(branches)))
 	})
 
 	createBranch := mcp.NewTool("create_branch",
@@ -89,6 +90,7 @@ func RegisterGit(r Registrar, client *github.Client) {
 		mcp.WithString("sha", mcp.Description("Branch, tag or commit SHA to start from")),
 		mcp.WithString("path", mcp.Description("Only commits touching this file path")),
 		withPagination(),
+		withDetail(),
 	)
 	r.Add("git", false, listCommits, func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		owner, repo, err := ownerRepo(req)
@@ -102,13 +104,15 @@ func RegisterGit(r Registrar, client *github.Client) {
 		if err != nil {
 			return errResult("list commits", err)
 		}
-		return jsonResultWithPage(resp, commits)
+		return jsonResultWithPage(resp, detailPick(req, commits, summarizeCommits(commits)))
 	})
 
 	getCommit := mcp.NewTool("get_commit",
-		mcp.WithDescription("Get one commit with its diff stats and files."),
+		mcp.WithDescription("Get one commit with its diff stats. "+
+			"summary detail omits the per-file list; use compare_commits or get_file_contents for file diffs."),
 		withRepoArgs(),
 		mcp.WithString("sha", mcp.Required(), mcp.Description("Commit SHA (or branch/tag ref)")),
+		withDetail(),
 	)
 	r.Add("git", false, getCommit, func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		owner, repo, err := ownerRepo(req)
@@ -123,7 +127,7 @@ func RegisterGit(r Registrar, client *github.Client) {
 		if err != nil {
 			return errResult("get commit", err)
 		}
-		return jsonResult(commit)
+		return jsonResult(detailPick(req, commit, summarizeCommit(commit, true)))
 	})
 
 	compareCommits := mcp.NewTool("compare_commits",
@@ -252,8 +256,8 @@ func RegisterGit(r Registrar, client *github.Client) {
 	})
 
 	pushFiles := mcp.NewTool("push_files",
-		mcp.WithDescription("Commit multiple text files to a branch in a single commit via the Git data API "+
-			"(equivalent of editing files then running git commit + git push, without needing git credentials)."),
+		mcp.WithDescription("Commit multiple text files to a branch as a single commit via the Git data API, "+
+			"without needing git credentials in the container."),
 		withRepoArgs(),
 		mcp.WithString("branch", mcp.Required(), mcp.Description("Target branch; must already exist (create it with create_branch first)")),
 		mcp.WithString("message", mcp.Required(), mcp.Description("Commit message")),

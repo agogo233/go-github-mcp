@@ -73,9 +73,20 @@ resumes guessing is re-blocked immediately.
 Agents get usage guidance for free: the server returns `instructions` in the
 MCP initialize response, covering the auth check via `get_me`, the
 `owner`/`repo` parameter convention, `page`/`per_page` pagination, JSON-in-text
-results, error handling, and the current read-only mode. No extra setup is
-needed on the agent side; this README remains the reference for human
-operators.
+results, error handling, the `detail` result mode, and the current read-only
+mode. No extra setup is needed on the agent side; this README remains the
+reference for human operators.
+
+## Result sizing
+
+To keep agent context small, tools that return large GitHub objects
+(`repositories`, `issues`, `pull requests`, `commits`, `branches`,
+`workflows`, `workflow runs`, `workflow jobs`, `notifications`, `releases`,
+`tags`) default to a compact `detail=summary` result: only the fields an agent
+typically needs are returned, with nested users reduced to their login. Pass
+`detail=full` to get the complete, unprojected API object. All paginated
+results are additionally capped at 512 KiB; when a page exceeds it, the tool
+fails with a hint to reduce `per_page` or page through the results.
 
 ## Run with Docker (team-shared HTTP mode)
 
