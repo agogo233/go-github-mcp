@@ -536,6 +536,7 @@ func TestWaitWorkflowRunRejectsInvalidArguments(t *testing.T) {
 
 	for _, args := range []map[string]any{
 		{"owner": "o", "repo": "r", "run_id": float64(9), "timeout_seconds": float64(9999)},
+		{"owner": "o", "repo": "r", "run_id": float64(9), "timeout_seconds": float64(3601)},
 		{"owner": "o", "repo": "r", "run_id": float64(9), "timeout_seconds": float64(-1)},
 		{"owner": "o", "repo": "r", "run_id": float64(9), "poll_interval_seconds": float64(0)},
 		{"owner": "o", "repo": "r", "run_id": float64(9), "poll_interval_seconds": float64(-1)},
@@ -545,5 +546,31 @@ func TestWaitWorkflowRunRejectsInvalidArguments(t *testing.T) {
 		if !isErr {
 			t.Errorf("args %v must be rejected", args)
 		}
+	}
+}
+
+func TestWaitWorkflowRunAcceptsMaxTimeout(t *testing.T) {
+	var polls int
+	client, _ := newFakeGitHub(t, func(_ *http.Request) (int, string, http.Header) {
+		polls++
+		return http.StatusOK, `{"id":9,"status":"completed","conclusion":"success"}`, nil
+	})
+	r := newRecordingRegistrar()
+	RegisterActions(r, client)
+
+	// The maximum timeout must be accepted. The fake completes on the first
+	// poll, so the handler returns before ever sleeping.
+	text, isErr := callTool(t, r, "wait_workflow_run", map[string]any{
+		"owner": "o", "repo": "r", "run_id": float64(9),
+		"timeout_seconds": float64(3600), "poll_interval_seconds": float64(1),
+	})
+	if isErr {
+		t.Fatalf("the maximum timeout must be accepted, got error: %s", text)
+	}
+	if polls != 1 {
+		t.Errorf("completed run must not be polled again, polls=%d", polls)
+	}
+	if !strings.Contains(text, `"status":"completed"`) || !strings.Contains(text, `"conclusion":"success"`) {
+		t.Errorf("unexpected payload: %s", text)
 	}
 }

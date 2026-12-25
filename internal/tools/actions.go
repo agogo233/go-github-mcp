@@ -34,7 +34,7 @@ const maxLogBytes = 5 << 20
 // hard cap so a bad argument cannot pin a handler goroutine indefinitely.
 const (
 	waitDefaultTimeoutSeconds  = 600
-	waitMaxTimeoutSeconds      = 1800
+	waitMaxTimeoutSeconds      = 3600
 	waitDefaultIntervalSeconds = 20
 	waitMinIntervalSeconds     = 1
 	waitMaxConsecutiveFailures = 3
@@ -248,7 +248,7 @@ func RegisterActions(r Registrar, client *github.Client) {
 				"Already-completed runs return immediately."),
 		withRepoArgs(),
 		mcp.WithNumber("run_id", mcp.Required(), mcp.Description("Workflow run ID")),
-		mcp.WithNumber("timeout_seconds", mcp.Description("Max seconds to block; 0 checks once and returns immediately (default 600, max 1800)")),
+		mcp.WithNumber("timeout_seconds", mcp.Description("Max seconds to block; 0 checks once and returns immediately (default 600, max 3600)")),
 		mcp.WithNumber("poll_interval_seconds", mcp.Description("Seconds between GitHub API polls while waiting (default 20, min 1)")),
 		withDetail(),
 	)
